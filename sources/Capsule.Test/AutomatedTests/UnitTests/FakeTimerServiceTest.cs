@@ -130,6 +130,7 @@ public class FakeTimerServiceTest
         var i = 0;
         TimerReference? cancelledTimer = null;
 
+        // ReSharper disable once AccessToModifiedClosure
         sut.StartSingleShot(TimeSpan.FromSeconds(1), async () => cancelledTimer!.Cancel());
         cancelledTimer = sut.StartSingleShot(deadline, async () => i += 1);
 
