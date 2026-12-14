@@ -63,7 +63,11 @@ public class FakeTimerService : ITimerService
 
     public void CancelAll()
     {
-        _callbacks.Clear();
+        // Cancelling removes the timers from _callbacks (see Register), so iterate over a copy
+        foreach (var timerReference in _callbacks.Keys.ToList())
+        {
+            timerReference.Cancel();
+        }
     }
 
     public int Count => _callbacks.Count;
@@ -76,10 +80,23 @@ public class FakeTimerService : ITimerService
     /// With this being a fake timer service, callbacks will be invoked directly and thus thread-safety is not
     /// guaranteed.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// The timer is not pending, i.e. it has already been executed or cancelled.
+    /// </exception>
     public async Task ExecuteAsync(TimerReference timerReference)
     {
-        await _callbacks[timerReference]();
+        if (!_callbacks.TryGetValue(timerReference, out var callback))
+        {
+            throw new InvalidOperationException(
+                $"Timer with {timerReference} is not pending (already executed or cancelled)"
+            );
+        }
+
+        // Remove the timer before invoking the callback, so that it is gone once fired even if the callback throws.
+        // The same would happen with the real timer service.
         _callbacks.Remove(timerReference);
+
+        await callback();
     }
 
     /// <summary>
@@ -93,6 +110,13 @@ public class FakeTimerService : ITimerService
     {
         foreach (var timerReference in _callbacks.Keys.ToList())
         {
+            // Timers may have been cancelled by callbacks of earlier timers (e.g. by starting a timer with the same
+            // discriminator), skip those like the real timer service would
+            if (!_callbacks.ContainsKey(timerReference))
+            {
+                continue;
+            }
+
             await ExecuteAsync(timerReference);
         }
     }
